@@ -32,11 +32,18 @@
      (t
       (vc-dir dir)))))
 
+(defcustom e2wm-vcs-detail-buffer-regexp
+  (rx (or "magit-diff" "magit-log" "magit-revision" "magit-stash" "magit-process"))
+  "Regexp of Magit secondary buffers routed to the `detail' slot."
+  :type 'regexp
+  :group 'e2wm)
+
 (e2wm-define-perspective 'magit
   :title "Git / Magit"
   :recipe '(| (:left-size-ratio 0.45) status detail)
   :slots '((:name status)
            (:name detail :buffer "*scratch*"))
+  :display-rules (list (wlf-ng-make-display-rule e2wm-vcs-detail-buffer-regexp 'detail))
   :on-activate #'e2wm-vcs--open-status)
 
 ;;;###autoload

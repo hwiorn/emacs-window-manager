@@ -64,6 +64,7 @@
   title
   recipe
   slots
+  display-rules
   on-activate
   on-deactivate)
 
@@ -79,10 +80,13 @@
 ;;; Perspective Registry
 
 ;;;###autoload
-(cl-defun e2wm-define-perspective (name &key title recipe slots on-activate on-deactivate)
+(cl-defun e2wm-define-perspective (name &key title recipe slots display-rules
+                                       on-activate on-deactivate)
   "Register a perspective named NAME.
 TITLE is a human-readable label.  RECIPE and SLOTS are passed to
-`wlf-ng-layout'.  ON-ACTIVATE receives the `wlf-ng-wm' instance."
+`wlf-ng-layout'.  DISPLAY-RULES is an optional list of extra
+`display-buffer-alist' entries active while NAME is selected.
+ON-ACTIVATE receives the `wlf-ng-wm' instance."
   (declare (indent 1))
   (puthash name
            (e2wm-perspective--create
@@ -90,6 +94,7 @@ TITLE is a human-readable label.  RECIPE and SLOTS are passed to
             :title (or title (capitalize (symbol-name name)))
             :recipe recipe
             :slots slots
+            :display-rules display-rules
             :on-activate on-activate
             :on-deactivate on-deactivate)
            e2wm--perspectives))
@@ -98,17 +103,20 @@ TITLE is a human-readable label.  RECIPE and SLOTS are passed to
   "Return the currently active perspective symbol, or nil."
   e2wm--active-perspective)
 
-(defun e2wm--make-display-rules ()
-  "Return `display-buffer-alist' entries managed by `e2wm-mode'."
-  (list
-   (list e2wm-sub-buffer-regexp
-         '(wlf-ng-display-buffer-in-slot)
-         '(wlf-ng-slot . sub))))
+(defun e2wm--make-display-rules (&optional perspective-name)
+  "Return `display-buffer-alist' entries managed by `e2wm-mode'.
+Includes perspective-specific `:display-rules' for PERSPECTIVE-NAME when set."
+  (let* ((pst (and perspective-name
+                   (gethash perspective-name e2wm--perspectives)))
+         (extra (and pst (e2wm-perspective-display-rules pst))))
+    (append extra
+            (list (wlf-ng-make-display-rule e2wm-sub-buffer-regexp 'sub)))))
 
-(defun e2wm--install-display-rules ()
+(defun e2wm--install-display-rules (&optional perspective-name)
   "Install `e2wm' slot routing rules into `display-buffer-alist'."
   (e2wm--remove-display-rules)
-  (setq e2wm--display-rules (e2wm--make-display-rules))
+  (setq e2wm--display-rules
+        (e2wm--make-display-rules (or perspective-name e2wm--active-perspective)))
   (dolist (rule (reverse e2wm--display-rules))
     (push rule display-buffer-alist)))
 
@@ -165,11 +173,12 @@ TITLE is a human-readable label.  RECIPE and SLOTS are passed to
                            (gethash e2wm--active-perspective e2wm--perspectives)))
                 (deact (e2wm-perspective-on-deactivate prev)))
       (funcall deact))
-    (unless e2wm-mode
+    (setq e2wm--active-perspective name)
+    (if e2wm-mode
+        (e2wm--install-display-rules name)
       (e2wm-mode 1))
     (let ((wm (wlf-ng-layout (e2wm-perspective-recipe pst)
                              (e2wm-perspective-slots pst))))
-      (setq e2wm--active-perspective name)
       (when-let* ((act (e2wm-perspective-on-activate pst)))
         (funcall act wm))
       wm)))

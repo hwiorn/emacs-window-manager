@@ -1,8 +1,8 @@
 ;;; e2wm-presets.el --- Built-in layout presets (Debug/Dape, Review, Dired) -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2026 hwiorn
+;; Copyright (C) 2026 Tim Lee <hwiorn@gmail.com>
 
-;; Author: hwiorn
+;; Author: Tim Lee <hwiorn@gmail.com>
 ;; Package-Requires: ((emacs "29.1") (wlf-ng "0.1.0") (e2wm "2.0.0"))
 ;; Keywords: frames, windows, tools, debugging
 

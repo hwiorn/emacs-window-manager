@@ -1,9 +1,9 @@
 ;;; e2wm.el --- Lightweight modern window manager for Emacs (v2) -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2010-2024 Masashi Sakurai
-;; Copyright (C) 2026 hwiorn
+;; Copyright (C) 2026 Tim Lee <hwiorn@gmail.com>
 
-;; Author: hwiorn (forked & modernized from kiwanami/emacs-window-manager)
+;; Author: Tim Lee <hwiorn@gmail.com> (forked & modernized from kiwanami/emacs-window-manager)
 ;; Version: 2.0.0
 ;; Package-Requires: ((emacs "29.1") (wlf-ng "0.1.0"))
 ;; Keywords: frames, windows, layout, convenience

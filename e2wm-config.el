@@ -1,9 +1,9 @@
 ;;; e2wm-config.el --- Minimal single-key setup for e2wm v2 -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2010-2024 Masashi Sakurai
-;; Copyright (C) 2026 hwiorn
+;; Copyright (C) 2026 Tim Lee <hwiorn@gmail.com>
 
-;; Author: hwiorn
+;; Author: Tim Lee <hwiorn@gmail.com>
 ;; Package-Requires: ((emacs "29.1") (wlf-ng "0.1.0") (e2wm "2.0.0"))
 ;; Keywords: frames, windows, convenience
 

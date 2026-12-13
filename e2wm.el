@@ -262,10 +262,15 @@ Directories continue to open inside the `tree' slot."
 
 (defun e2wm--open-outline-buffer ()
   "Return an outline/imenu buffer for the `outline' slot.
-Uses `imenu-list' when installed, falling back to `*e2wm-outline*'."
+Uses `imenu-list' against the `main' slot buffer when installed,
+falling back to `*e2wm-outline*'."
   (if (require 'imenu-list nil t)
-      (let ((buf (imenu-list-get-buffer-create)))
-        (ignore-errors (imenu-list-update-safe))
+      (let* ((wm (wlf-ng-current-wm))
+             (main-buf (and wm (wlf-ng-get-buffer wm 'main)))
+             (src-buf (if (buffer-live-p main-buf) main-buf (current-buffer)))
+             (buf (imenu-list-get-buffer-create)))
+        (with-current-buffer src-buf
+          (ignore-errors (imenu-list-update-safe)))
         buf)
     (or (get-buffer "*Ilist*")
         (get-buffer-create "*e2wm-outline*"))))

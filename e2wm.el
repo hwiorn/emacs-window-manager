@@ -201,10 +201,18 @@ so multiple tabs/frames can run different perspectives simultaneously."
                   (buffer-list))
       (get-buffer-create "*scratch*")))
 
+(declare-function imenu-list-get-buffer-create "imenu-list")
+(declare-function imenu-list-update-safe "imenu-list")
+
 (defun e2wm--open-outline-buffer ()
-  "Return an outline/imenu buffer for the `outline' slot."
-  (or (get-buffer "*Ilist*")
-      (get-buffer-create "*e2wm-outline*")))
+  "Return an outline/imenu buffer for the `outline' slot.
+Uses `imenu-list' when installed, falling back to `*e2wm-outline*'."
+  (if (require 'imenu-list nil t)
+      (let ((buf (imenu-list-get-buffer-create)))
+        (ignore-errors (imenu-list-update-safe))
+        buf)
+    (or (get-buffer "*Ilist*")
+        (get-buffer-create "*e2wm-outline*"))))
 
 ;;; Perspective Activation & Interactive Commands
 

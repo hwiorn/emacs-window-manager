@@ -71,8 +71,8 @@
 (defvar e2wm--perspectives (make-hash-table :test 'eq)
   "Registry of defined perspectives keyed by symbol.")
 
-(defvar e2wm--active-perspective nil
-  "Currently active perspective symbol.")
+(defvar e2wm--wm-perspectives (make-hash-table :test 'equal)
+  "Map `wlf-ng-wm' ID to its active perspective symbol (per tab/frame).")
 
 (defvar e2wm--display-rules nil
   "List of `display-buffer-alist' entries installed by `e2wm-mode'.")
@@ -97,26 +97,45 @@ ON-ACTIVATE receives the `wlf-ng-wm' instance."
             :display-rules display-rules
             :on-activate on-activate
             :on-deactivate on-deactivate)
-           e2wm--perspectives))
+           e2wm--perspectives)
+  (when (bound-and-true-p e2wm-mode)
+    (e2wm--install-display-rules)))
 
-(defun e2wm-current-perspective ()
-  "Return the currently active perspective symbol, or nil."
-  e2wm--active-perspective)
+(defun e2wm-current-perspective (&optional frame)
+  "Return the active perspective symbol for the current tab or FRAME, or nil."
+  (when-let* ((wm (wlf-ng-current-wm frame)))
+    (gethash (wlf-ng-wm-id wm) e2wm--wm-perspectives)))
 
-(defun e2wm--make-display-rules (&optional perspective-name)
+(defun e2wm--guard-rule-for-perspective (pst-name rule)
+  "Wrap `display-buffer-alist' RULE so it only matches when PST-NAME is active."
+  (let ((cond-fn (car rule))
+        (rest (cdr rule)))
+    (cons (lambda (buf action)
+            (and (eq (e2wm-current-perspective) pst-name)
+                 (cond
+                  ((functionp cond-fn) (funcall cond-fn buf action))
+                  ((stringp cond-fn)
+                   (let ((name (if (bufferp buf) (buffer-name buf) buf)))
+                     (and (stringp name) (string-match-p cond-fn name))))
+                  (t nil))))
+          rest)))
+
+(defun e2wm--make-display-rules ()
   "Return `display-buffer-alist' entries managed by `e2wm-mode'.
-Includes perspective-specific `:display-rules' for PERSPECTIVE-NAME when set."
-  (let* ((pst (and perspective-name
-                   (gethash perspective-name e2wm--perspectives)))
-         (extra (and pst (e2wm-perspective-display-rules pst))))
-    (append extra
+Includes perspective-guarded `:display-rules' for all registered perspectives
+so multiple tabs/frames can run different perspectives simultaneously."
+  (let (rules)
+    (maphash (lambda (pst-name pst)
+               (dolist (rule (e2wm-perspective-display-rules pst))
+                 (push (e2wm--guard-rule-for-perspective pst-name rule) rules)))
+             e2wm--perspectives)
+    (append (nreverse rules)
             (list (wlf-ng-make-display-rule e2wm-sub-buffer-regexp 'sub)))))
 
-(defun e2wm--install-display-rules (&optional perspective-name)
-  "Install `e2wm' slot routing rules into `display-buffer-alist'."
+(defun e2wm--install-display-rules ()
+  "Install `e2wm' slot routing rules at the front of `display-buffer-alist'."
   (e2wm--remove-display-rules)
-  (setq e2wm--display-rules
-        (e2wm--make-display-rules (or perspective-name e2wm--active-perspective)))
+  (setq e2wm--display-rules (e2wm--make-display-rules))
   (dolist (rule (reverse e2wm--display-rules))
     (push rule display-buffer-alist)))
 
@@ -126,6 +145,11 @@ Includes perspective-specific `:display-rules' for PERSPECTIVE-NAME when set."
     (setq display-buffer-alist (delq rule display-buffer-alist)))
   (setq e2wm--display-rules nil))
 
+(defun e2wm--reassert-rules-after-popper ()
+  "Keep `e2wm' predicate rules ahead of `popper' when `popper-mode' toggles."
+  (when (bound-and-true-p e2wm-mode)
+    (e2wm--install-display-rules)))
+
 ;;;###autoload
 (define-minor-mode e2wm-mode
   "Global minor mode enabling `e2wm' declarative slot routing."
@@ -133,7 +157,10 @@ Includes perspective-specific `:display-rules' for PERSPECTIVE-NAME when set."
   :lighter " e2wm"
   :group 'e2wm
   (if e2wm-mode
-      (e2wm--install-display-rules)
+      (progn
+        (e2wm--install-display-rules)
+        (add-hook 'popper-mode-hook #'e2wm--reassert-rules-after-popper))
+    (remove-hook 'popper-mode-hook #'e2wm--reassert-rules-after-popper)
     (e2wm--remove-display-rules)))
 
 ;;; Modern Helper Buffers (with built-in fallbacks)
@@ -169,16 +196,18 @@ Includes perspective-specific `:display-rules' for PERSPECTIVE-NAME when set."
   (let ((pst (gethash name e2wm--perspectives)))
     (unless pst
       (user-error "e2wm: unknown perspective `%s'" name))
-    (when-let* ((prev (and e2wm--active-perspective
-                           (gethash e2wm--active-perspective e2wm--perspectives)))
+    (when-let* ((prev-name (e2wm-current-perspective))
+                (prev (gethash prev-name e2wm--perspectives))
                 (deact (e2wm-perspective-on-deactivate prev)))
       (funcall deact))
-    (setq e2wm--active-perspective name)
+    (when-let* ((old-wm (wlf-ng-detach-current)))
+      (remhash (wlf-ng-wm-id old-wm) e2wm--wm-perspectives))
     (if e2wm-mode
-        (e2wm--install-display-rules name)
+        (e2wm--install-display-rules)
       (e2wm-mode 1))
     (let ((wm (wlf-ng-layout (e2wm-perspective-recipe pst)
                              (e2wm-perspective-slots pst))))
+      (puthash (wlf-ng-wm-id wm) name e2wm--wm-perspectives)
       (when-let* ((act (e2wm-perspective-on-activate pst)))
         (funcall act wm))
       wm)))
@@ -191,14 +220,20 @@ Includes perspective-specific `:display-rules' for PERSPECTIVE-NAME when set."
 
 ;;;###autoload
 (defun e2wm-stop-management ()
-  "Stop `e2wm' management and remove slot routing rules."
+  "Stop `e2wm' management for the current tab/frame without clobbering other tabs.
+Disables `e2wm-mode' once no managed tabs remain."
   (interactive)
-  (when-let* ((prev (and e2wm--active-perspective
-                         (gethash e2wm--active-perspective e2wm--perspectives)))
+  (when-let* ((prev-name (e2wm-current-perspective))
+              (prev (gethash prev-name e2wm--perspectives))
               (deact (e2wm-perspective-on-deactivate prev)))
     (funcall deact))
-  (setq e2wm--active-perspective nil)
-  (e2wm-mode -1))
+  (when-let* ((wm (wlf-ng-detach-current)))
+    (remhash (wlf-ng-wm-id wm) e2wm--wm-perspectives))
+  ;; Prune any perspective entries whose tabs/frames were closed directly.
+  (dolist (dead-id (wlf-ng-gc-dead-wms))
+    (remhash dead-id e2wm--wm-perspectives))
+  (when (= (hash-table-count e2wm--wm-perspectives) 0)
+    (e2wm-mode -1)))
 
 ;;;###autoload
 (defun e2wm-switch-perspective ()

@@ -29,8 +29,10 @@
 
 (defun e2wm-vcs--open-status (wm)
   "Populate the `status' slot in WM using Magit (or `vc-dir' / info fallback)."
-  (let* ((dir (e2wm--project-root-dir))
-         (remote (and (not e2wm-vcs-allow-remote) (file-remote-p dir)))
+  (let* ((remote (and (not e2wm-vcs-allow-remote)
+                      (file-remote-p default-directory)))
+         (dir (if remote default-directory (e2wm--project-root-dir)))
+         (remote (or remote (and (not e2wm-vcs-allow-remote) (file-remote-p dir))))
          (magit-ok (and (not remote) (require 'magit-status nil t)))
          (git-root (and magit-ok
                         (fboundp 'magit-toplevel)

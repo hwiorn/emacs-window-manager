@@ -175,6 +175,24 @@ so multiple tabs/frames can run different perspectives simultaneously."
   (when (bound-and-true-p e2wm-mode)
     (e2wm--install-display-rules)))
 
+(declare-function dired-get-file-for-visit "dired")
+
+(defun e2wm--dired-find-file-in-main (orig-fn &rest args)
+  "Open regular files from the `tree' slot into `main' (VS Code Explorer style).
+Directories continue to open inside the `tree' slot."
+  (let* ((win (selected-window))
+         (wm (and (bound-and-true-p e2wm-mode)
+                  (eq (window-parameter win 'wlf-ng-slot) 'tree)
+                  (wlf-ng-current-wm)))
+         (file (and wm
+                    (wlf-ng-slot-defined-p wm 'main)
+                    (fboundp 'dired-get-file-for-visit)
+                    (ignore-errors (dired-get-file-for-visit)))))
+    (if (and file (not (file-directory-p file)))
+        (let ((buf (find-file-noselect file)))
+          (wlf-ng-set-buffer wm 'main buf t))
+      (apply orig-fn args))))
+
 ;;;###autoload
 (define-minor-mode e2wm-mode
   "Global minor mode enabling `e2wm' declarative slot routing."
@@ -184,8 +202,10 @@ so multiple tabs/frames can run different perspectives simultaneously."
   (if e2wm-mode
       (progn
         (e2wm--install-display-rules)
-        (add-hook 'popper-mode-hook #'e2wm--reassert-rules-after-popper))
+        (add-hook 'popper-mode-hook #'e2wm--reassert-rules-after-popper)
+        (advice-add 'dired-find-file :around #'e2wm--dired-find-file-in-main))
     (remove-hook 'popper-mode-hook #'e2wm--reassert-rules-after-popper)
+    (advice-remove 'dired-find-file #'e2wm--dired-find-file-in-main)
     (e2wm--remove-display-rules)))
 
 ;;; Modern Helper Buffers (with built-in fallbacks)

@@ -131,6 +131,83 @@
                (list :name 'shell :buffer #'e2wm-presets--open-dired-shell))
   :display-rules (list (wlf-ng-make-display-rule e2wm-dired-shell-buffer-regexp 'shell)))
 
+;;; Classic `e2wm' Imported Presets (`htwo', `dashboard', `array')
+
+(e2wm-define-perspective 'htwo
+  :title "Horizontal Two-Pane"
+  :recipe '(- (:upper-size-ratio 0.5)
+              upper
+              (- (:upper-size-ratio 0.72) lower sub))
+  :slots (list (list :name 'upper :buffer #'current-buffer)
+               (list :name 'lower :buffer #'other-buffer)
+               (list :name 'sub   :buffer #'e2wm--open-sub-buffer :default-hide t)))
+
+(defun e2wm-presets--open-dashboard-buffers ()
+  "Return a buffer list for the `dashboard' perspective."
+  (list-buffers-noselect))
+
+(e2wm-define-perspective 'dashboard
+  :title "Dashboard"
+  :recipe '(| (:left-size-ratio 0.5)
+              (- (:upper-size-ratio 0.55) main sub)
+              buffers)
+  :slots (list (list :name 'main    :buffer #'current-buffer)
+               (list :name 'sub     :buffer #'e2wm--open-sub-buffer)
+               (list :name 'buffers :buffer #'e2wm-presets--open-dashboard-buffers)))
+
+(defun e2wm-presets--array-buffers ()
+  "Return up to 4 visible/recent user buffers for the `array' Exposé grid."
+  (let ((bufs (cl-remove-if
+               (lambda (b) (string-prefix-p " " (buffer-name b)))
+               (buffer-list))))
+    (cl-subseq bufs 0 (min 4 (length bufs)))))
+
+(defun e2wm-presets--activate-array (wm)
+  "Populate the 2x2 `array' Exposé grid slots in WM with recent buffers."
+  (let ((bufs (e2wm-presets--array-buffers))
+        (slots '(cell-1 cell-2 cell-3 cell-4)))
+    (cl-loop for slot in slots
+             for idx from 0
+             for buf = (or (nth idx bufs) (get-buffer-create "*scratch*"))
+             do (wlf-ng-set-buffer wm slot buf))
+    (wlf-ng-select wm 'cell-1)))
+
+(e2wm-define-perspective 'array
+  :title "Array (Exposé 2x2 Grid)"
+  :recipe '(- (:upper-size-ratio 0.5)
+              (| (:left-size-ratio 0.5) cell-1 cell-2)
+              (| (:left-size-ratio 0.5) cell-3 cell-4))
+  :slots '((:name cell-1) (:name cell-2) (:name cell-3) (:name cell-4))
+  :on-activate #'e2wm-presets--activate-array)
+
+;;; Legacy `e2wm' / `window-layout.el' Preset Importer
+
+;;;###autoload
+(defun e2wm-import-preset (name recipe &optional winfo title display-rules)
+  "Import a legacy `e2wm'/`wlf' RECIPE and WINFO list as perspective NAME.
+WINFO entries may contain legacy keys (`:plugin', `:hide', `:default-hide',
+`:buffer', `:name'); unknown keys are safely ignored while `:hide' is mapped
+to `:default-hide'."
+  (let ((normalized
+         (mapcar (lambda (entry)
+                   (if (symbolp entry)
+                       (list :name entry)
+                     (let ((slot (plist-get entry :name))
+                           (buf (plist-get entry :buffer))
+                           (hide (or (plist-get entry :default-hide)
+                                     (plist-get entry :hide)))
+                           (ded (plist-get entry :dedicated)))
+                       (append (list :name slot)
+                               (when buf (list :buffer buf))
+                               (when hide (list :default-hide t))
+                               (when ded (list :dedicated ded))))))
+                 winfo)))
+    (e2wm-define-perspective name
+      :title (or title (capitalize (symbol-name name)))
+      :recipe recipe
+      :slots normalized
+      :display-rules display-rules)))
+
 ;;;###autoload
 (defun e2wm:dp-debug ()
   "Switch to the `debug' (LLDB/GDB/Dape) perspective."
@@ -148,6 +225,24 @@
   "Switch to the `dired' (Two-Pane + Shell) perspective."
   (interactive)
   (e2wm-activate-perspective 'dired))
+
+;;;###autoload
+(defun e2wm:dp-htwo ()
+  "Switch to the `htwo' (Horizontal Two-Pane) perspective."
+  (interactive)
+  (e2wm-activate-perspective 'htwo))
+
+;;;###autoload
+(defun e2wm:dp-dashboard ()
+  "Switch to the `dashboard' perspective."
+  (interactive)
+  (e2wm-activate-perspective 'dashboard))
+
+;;;###autoload
+(defun e2wm:dp-array ()
+  "Switch to the `array' (Exposé 2x2 Grid) perspective."
+  (interactive)
+  (e2wm-activate-perspective 'array))
 
 (provide 'e2wm-presets)
 ;;; e2wm-presets.el ends here

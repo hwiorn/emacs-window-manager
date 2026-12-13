@@ -17,6 +17,7 @@
 (require 'e2wm)
 (require 'e2wm-vcs)
 (require 'e2wm-presets)
+(require 'e2wm-ext)
 (require 'e2wm-transient)
 
 (defvar e2wm-prefix-map

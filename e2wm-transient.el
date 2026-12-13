@@ -19,6 +19,7 @@
 (require 'e2wm)
 (require 'e2wm-vcs)
 (require 'e2wm-presets)
+(require 'e2wm-ext)
 
 (defun e2wm-transient--status-description ()
   "Return a compact status header showing active perspective and live slots."
@@ -59,6 +60,12 @@
     ("o" "Select slot"       e2wm-select-slot)
     ("s" "Toggle any slot"   e2wm-toggle-slot)]
    ["Ring, Lock & State"
+    ("." "Smart perspective" e2wm-activate-smart-perspective)
+    ("P" "Agent prompt edit" e2wm-agent-prompt-edit)
+    ("M" "Tail *Messages*"   e2wm-popup-messages)
+    ("F" "Follow-tree mode"  e2wm-follow-tree-mode)
+    ("H" "Slot headers mode" e2wm-slot-header-mode)
+    ("Z" "Responsive mode"   e2wm-responsive-mode)
     (")" "Ring rotate"       e2wm-ring-rotate)
     ("(" "Ring push"         e2wm-ring-push)
     ("X" "Swap two slots"    e2wm-swap-slots)

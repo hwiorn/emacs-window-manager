@@ -32,6 +32,19 @@
 
 ;;; 1. Auto-follow `tree' slot directory (`purpose-x-code1' inspired)
 
+(defcustom e2wm-follow-tree-delay 0.2
+  "Idle delay in seconds before `e2wm-follow-tree-mode' syncs the `tree' slot."
+  :type 'number
+  :group 'e2wm)
+
+(defcustom e2wm-follow-tree-allow-remote nil
+  "When nil, `e2wm-follow-tree-mode' skips TRAMP remote files to avoid hangs."
+  :type 'boolean
+  :group 'e2wm)
+
+(defvar e2wm-ext--follow-tree-timer nil
+  "Pending idle timer for debounced `e2wm-follow-tree-mode' updates.")
+
 (defun e2wm-ext--sync-tree-for-window (&optional frame)
   "Update `tree' slot directory when `main' displays a file in another directory."
   (when-let* ((wm (wlf-ng-current-wm frame))
@@ -40,15 +53,29 @@
               (main-buf (wlf-ng-get-buffer wm 'main))
               ((buffer-live-p main-buf))
               (file (buffer-file-name main-buf)))
-    (let* ((dir (expand-file-name (file-name-directory file)))
-           (tree-buf (wlf-ng-get-buffer wm 'tree))
-           (tree-dir (and (buffer-live-p tree-buf)
-                          (with-current-buffer tree-buf
-                            (when (derived-mode-p 'dired-mode)
-                              (expand-file-name default-directory))))))
-      (when (and tree-dir (not (equal dir tree-dir)))
-        (let ((default-directory dir))
-          (wlf-ng-set-buffer wm 'tree (funcall e2wm-code-tree-function)))))))
+    (when (or e2wm-follow-tree-allow-remote (not (file-remote-p file)))
+      (let* ((dir (expand-file-name (file-name-directory file)))
+             (tree-buf (wlf-ng-get-buffer wm 'tree))
+             (tree-dir (and (buffer-live-p tree-buf)
+                            (with-current-buffer tree-buf
+                              (when (derived-mode-p 'dired-mode)
+                                (expand-file-name default-directory))))))
+        (when (and tree-dir (not (equal dir tree-dir)))
+          (let ((default-directory dir))
+            (wlf-ng-set-buffer wm 'tree (funcall e2wm-code-tree-function))))))))
+
+(defun e2wm-ext--schedule-sync-tree (&optional frame)
+  "Debounce `e2wm-ext--sync-tree-for-window' on an idle timer to prevent UI lag."
+  (when (timerp e2wm-ext--follow-tree-timer)
+    (cancel-timer e2wm-ext--follow-tree-timer))
+  (setq e2wm-ext--follow-tree-timer
+        (run-with-idle-timer
+         e2wm-follow-tree-delay nil
+         (lambda (fr)
+           (setq e2wm-ext--follow-tree-timer nil)
+           (when (and (bound-and-true-p e2wm-follow-tree-mode) (frame-live-p fr))
+             (e2wm-ext--sync-tree-for-window fr)))
+         (or frame (selected-frame)))))
 
 ;;;###autoload
 (define-minor-mode e2wm-follow-tree-mode
@@ -57,8 +84,11 @@
   :lighter ""
   :group 'e2wm
   (if e2wm-follow-tree-mode
-      (add-hook 'window-buffer-change-functions #'e2wm-ext--sync-tree-for-window)
-    (remove-hook 'window-buffer-change-functions #'e2wm-ext--sync-tree-for-window)))
+      (add-hook 'window-buffer-change-functions #'e2wm-ext--schedule-sync-tree)
+    (remove-hook 'window-buffer-change-functions #'e2wm-ext--schedule-sync-tree)
+    (when (timerp e2wm-ext--follow-tree-timer)
+      (cancel-timer e2wm-ext--follow-tree-timer)
+      (setq e2wm-ext--follow-tree-timer nil))))
 
 ;;; 2. Slot `header-line' View Tab Strip (`e2wm-sww' modernized)
 
@@ -183,6 +213,27 @@
                      (not (wlf-ng-slot-live-p wm 'tree)))
             (wlf-ng-show wm 'tree))))))))
 
+(defcustom e2wm-responsive-delay 0.15
+  "Idle debounce delay in seconds for `e2wm-responsive-mode' resize events."
+  :type 'number
+  :group 'e2wm)
+
+(defvar e2wm-ext--responsive-timer nil
+  "Pending idle timer for debounced `e2wm-responsive-mode' updates.")
+
+(defun e2wm-ext--schedule-responsive (&optional frame)
+  "Debounce `e2wm-apply-responsive-layout' during live frame resize drags."
+  (when (timerp e2wm-ext--responsive-timer)
+    (cancel-timer e2wm-ext--responsive-timer))
+  (setq e2wm-ext--responsive-timer
+        (run-with-idle-timer
+         e2wm-responsive-delay nil
+         (lambda (fr)
+           (setq e2wm-ext--responsive-timer nil)
+           (when (and (bound-and-true-p e2wm-responsive-mode) (frame-live-p fr))
+             (e2wm-apply-responsive-layout fr)))
+         (or frame (selected-frame)))))
+
 ;;;###autoload
 (define-minor-mode e2wm-responsive-mode
   "Automatically adapt auxiliary slots when the Emacs frame width changes."
@@ -190,8 +241,11 @@
   :lighter ""
   :group 'e2wm
   (if e2wm-responsive-mode
-      (add-hook 'window-size-change-functions #'e2wm-apply-responsive-layout)
-    (remove-hook 'window-size-change-functions #'e2wm-apply-responsive-layout)))
+      (add-hook 'window-size-change-functions #'e2wm-ext--schedule-responsive)
+    (remove-hook 'window-size-change-functions #'e2wm-ext--schedule-responsive)
+    (when (timerp e2wm-ext--responsive-timer)
+      (cancel-timer e2wm-ext--responsive-timer)
+      (setq e2wm-ext--responsive-timer nil))))
 
 ;;; 5. Noselect Tailing Log / Messages in `sub' (`ne2wm-utils.el')
 

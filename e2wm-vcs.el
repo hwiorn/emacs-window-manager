@@ -22,10 +22,16 @@
 (declare-function magit-status-setup-buffer "magit-status")
 (declare-function magit-toplevel "magit-git")
 
+(defcustom e2wm-vcs-allow-remote nil
+  "When nil, skip blocking Git/VC probing on TRAMP remote directories."
+  :type 'boolean
+  :group 'e2wm)
+
 (defun e2wm-vcs--open-status (wm)
   "Populate the `status' slot in WM using Magit (or `vc-dir' / info fallback)."
   (let* ((dir (e2wm--project-root-dir))
-         (magit-ok (require 'magit-status nil t))
+         (remote (and (not e2wm-vcs-allow-remote) (file-remote-p dir)))
+         (magit-ok (and (not remote) (require 'magit-status nil t)))
          (git-root (and magit-ok
                         (fboundp 'magit-toplevel)
                         (magit-toplevel dir))))
@@ -36,7 +42,8 @@
             (display-buffer-overriding-action
              '((wlf-ng-display-buffer-in-slot) (wlf-ng-slot . status))))
         (magit-status-setup-buffer git-root)))
-     ((and (fboundp 'vc-responsible-backend)
+     ((and (not remote)
+           (fboundp 'vc-responsible-backend)
            (ignore-errors (vc-responsible-backend dir t)))
       (vc-dir dir))
      (t
@@ -44,9 +51,11 @@
         (with-current-buffer buf
           (let ((inhibit-read-only t))
             (erase-buffer)
-            (insert (format "e2wm-vcs: %s is not inside a Git/VC repository.\n" dir))))
+            (insert (if remote
+                        (format "e2wm-vcs: skipped remote TRAMP dir %s (non-blocking).\n" dir)
+                      (format "e2wm-vcs: %s is not inside a Git/VC repository.\n" dir)))))
         (wlf-ng-set-buffer wm 'status buf t)
-        (message "e2wm-vcs: %s is not inside a Git/VC repository" dir))))))
+        (message "e2wm-vcs: %s" (if remote "skipped remote TRAMP dir" "not inside a Git/VC repository")))))))
 
 (defcustom e2wm-vcs-detail-buffer-regexp
   (rx (or "magit-diff" "magit-log" "magit-revision" "magit-stash" "magit-process"))

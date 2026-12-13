@@ -271,16 +271,24 @@ Directories continue to open inside the `tree' slot."
 (declare-function imenu-list-update-safe "imenu-list")
 
 (defun e2wm--open-outline-buffer ()
-  "Return an outline/imenu buffer for the `outline' slot.
-Uses `imenu-list' against the `main' slot buffer when installed,
-falling back to `*e2wm-outline*'."
+  "Return an outline/imenu buffer for the `outline' slot without blocking UI.
+Uses `imenu-list' against the `main' slot buffer when installed, deferring
+expensive symbol parsing to an idle timer in interactive sessions."
   (if (require 'imenu-list nil t)
       (let* ((wm (wlf-ng-current-wm))
              (main-buf (and wm (wlf-ng-get-buffer wm 'main)))
              (src-buf (if (buffer-live-p main-buf) main-buf (current-buffer)))
              (buf (imenu-list-get-buffer-create)))
-        (with-current-buffer src-buf
-          (ignore-errors (imenu-list-update-safe)))
+        (if noninteractive
+            (with-current-buffer src-buf
+              (ignore-errors (imenu-list-update-safe)))
+          (run-with-idle-timer
+           0.05 nil
+           (lambda (b)
+             (when (buffer-live-p b)
+               (with-current-buffer b
+                 (ignore-errors (imenu-list-update-safe)))))
+           src-buf))
         buf)
     (or (get-buffer "*Ilist*")
         (get-buffer-create "*e2wm-outline*"))))

@@ -224,13 +224,22 @@ Directories continue to open inside the `tree' slot."
 
 ;;; Modern Helper Buffers (with built-in fallbacks)
 
+(defcustom e2wm-allow-remote-io nil
+  "When nil, avoid blocking `project-current'/`dired' I/O on TRAMP remote paths."
+  :type 'boolean
+  :group 'e2wm)
+
 (defun e2wm--project-root-dir ()
-  "Return current project root directory, or `default-directory'."
-  (if-let* ((proj (and (fboundp 'project-current) (project-current))))
-      (if (fboundp 'project-root)
-          (project-root proj)
-        default-directory)
-    default-directory))
+  "Return current project root directory, or `default-directory'.
+Avoids blocking `project-current' VC probes on TRAMP remote directories
+when `e2wm-allow-remote-io' is nil."
+  (if (and (not e2wm-allow-remote-io) (file-remote-p default-directory))
+      (expand-file-name "~")
+    (if-let* ((proj (and (fboundp 'project-current) (project-current))))
+        (if (fboundp 'project-root)
+            (project-root proj)
+          default-directory)
+      default-directory)))
 
 (defcustom e2wm-code-tree-function #'e2wm--open-tree-buffer
   "Function returning a buffer for the `tree' slot in `code' perspective."
@@ -250,8 +259,12 @@ Directories continue to open inside the `tree' slot."
 (declare-function dired-sidebar-get-or-create-buffer "dired-sidebar")
 
 (defun e2wm--open-tree-buffer ()
-  "Return a VS Code-style explorer buffer (`dired-sidebar' or `dired') for `tree'."
-  (let ((dir (e2wm--project-root-dir)))
+  "Return a VS Code-style explorer buffer (`dired-sidebar' or `dired') for `tree'.
+Skips blocking remote TRAMP directory listings unless `e2wm-allow-remote-io'."
+  (let* ((raw (e2wm--project-root-dir))
+         (dir (if (and (not e2wm-allow-remote-io) (file-remote-p raw))
+                  (expand-file-name "~")
+                raw)))
     (if (and (require 'dired-sidebar nil t)
              (fboundp 'dired-sidebar-get-or-create-buffer))
         (or (ignore-errors (dired-sidebar-get-or-create-buffer dir))

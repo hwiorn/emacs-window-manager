@@ -79,13 +79,21 @@
 
 (defun e2wm-presets--open-dired-left ()
   "Return a Dired buffer for the `left' pane of `dired' perspective."
-  (dired-noselect (e2wm--project-root-dir)))
+  (let* ((raw (e2wm--project-root-dir))
+         (dir (if (and (not e2wm-allow-remote-io) (file-remote-p raw))
+                  (expand-file-name "~")
+                raw)))
+    (dired-noselect dir)))
 
 (defun e2wm-presets--open-dired-right ()
   "Return a Dired buffer for the `right' pane of `dired' perspective."
-  (let* ((left-dir (expand-file-name (e2wm--project-root-dir)))
+  (let* ((raw (e2wm--project-root-dir))
+         (left-dir (if (and (not e2wm-allow-remote-io) (file-remote-p raw))
+                       (expand-file-name "~")
+                     (expand-file-name raw)))
          (parent (file-name-directory (directory-file-name left-dir)))
-         (target (if (and parent (file-directory-p parent)
+         (target (if (and parent (not (file-remote-p parent))
+                          (file-directory-p parent)
                           (not (equal parent left-dir)))
                      parent
                    (expand-file-name "~"))))

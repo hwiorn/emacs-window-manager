@@ -409,6 +409,73 @@ Disables `e2wm-mode' once no managed tabs remain."
       (wlf-ng-set-buffer wm 'left rb)
       (wlf-ng-set-buffer wm 'right lb))))
 
+(defun e2wm--live-slots (wm)
+  "Return ordered list of currently live slot symbols in WM."
+  (cl-remove-if-not (lambda (s) (wlf-ng-slot-live-p wm s))
+                    (wlf-ng-slot-names wm)))
+
+;;;###autoload
+(defun e2wm-next-slot (&optional reverse)
+  "Cycle focus to the next live slot in the active `e2wm' layout.
+When REVERSE is non-nil, cycle to the previous live slot."
+  (interactive)
+  (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+         (live (e2wm--live-slots wm))
+         (cur (window-parameter (selected-window) 'wlf-ng-slot))
+         (idx (or (cl-position cur live) 0))
+         (step (if reverse -1 1))
+         (next-slot (nth (mod (+ idx step) (length live)) live)))
+    (when next-slot
+      (wlf-ng-select wm next-slot))))
+
+;;;###autoload
+(defun e2wm-prev-slot ()
+  "Cycle focus to the previous live slot in the active `e2wm' layout."
+  (interactive)
+  (e2wm-next-slot t))
+
+;;;###autoload
+(defun e2wm-send-buffer-to-slot (slot &optional buffer)
+  "Display BUFFER (default current buffer) in target SLOT and select it."
+  (interactive
+   (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+          (names (wlf-ng-slot-names wm)))
+     (list (intern (completing-read "Send current buffer to slot: " names nil t)))))
+  (let ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout"))))
+    (wlf-ng-set-buffer wm slot (or buffer (current-buffer)) t)))
+
+;;;###autoload
+(defun e2wm-switch-buffer-in-slot (slot buffer-name)
+  "Open or switch to BUFFER-NAME inside target SLOT and select it."
+  (interactive
+   (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+          (names (wlf-ng-slot-names wm))
+          (target (intern (completing-read "Target slot: " names nil t)))
+          (buf (read-buffer (format "Buffer for slot `%s': " target))))
+     (list target buf)))
+  (let ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout"))))
+    (wlf-ng-set-buffer wm slot buffer-name t)))
+
+;;;###autoload
+(defun e2wm-swap-slots (slot-a slot-b)
+  "Swap buffers between SLOT-A and SLOT-B in the active `e2wm' layout."
+  (interactive
+   (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+          (live (e2wm--live-slots wm))
+          (cur (window-parameter (selected-window) 'wlf-ng-slot))
+          (a (or cur (intern (completing-read "First slot: " live nil t))))
+          (b (intern (completing-read (format "Swap `%s' with slot: " a)
+                                      (remq a live) nil t))))
+     (list a b)))
+  (let ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout"))))
+    (unless (and (wlf-ng-slot-live-p wm slot-a)
+                 (wlf-ng-slot-live-p wm slot-b))
+      (user-error "e2wm: both `%s' and `%s' must be visible" slot-a slot-b))
+    (let ((ba (wlf-ng-get-buffer wm slot-a))
+          (bb (wlf-ng-get-buffer wm slot-b)))
+      (wlf-ng-set-buffer wm slot-a bb)
+      (wlf-ng-set-buffer wm slot-b ba))))
+
 ;;; Built-in Modern Perspectives
 
 (e2wm-define-perspective 'code

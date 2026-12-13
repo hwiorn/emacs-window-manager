@@ -15,7 +15,8 @@ Lightweight, modernized fork of [`kiwanami/emacs-window-manager`](https://github
 ## Perspectives (Presets)
 
 - `code` (`e2wm:dp-code`): VS Code-style IDE — `tree` (left 22%, `dired-sidebar`/`dired`) | `main` (upper 72%) | `outline` (right 24%, `imenu-list`, default hidden) / `sub` (lower 28%, terminal/Flymake/compilation/Help)
-- `debug` (`e2wm:dp-debug`): LLDB / GDB / Dape debugger — `main` (65%) | `inspect` (35%, `*dape-info*`/`*locals of*`/`*stack frames of*`/`*registers of*`/`*disassembly of*`) / `repl` (30%, `*dape-repl*`/`*gud-*`/IO)
+- `debug` (`e2wm:dp-debug`): LLDB / GDB / Dape debugger — `main` (65%, + `*dape-source*`) | `inspect` (35%, `*dape-info*`/`*dape-memory*`/`*dape-disassemble*`/`*locals of*`/`*stack frames of*`/`*registers of*`/`*disassembly of*`) / `repl` (30%, `*dape-repl*`/`*dape-shell*`/`*dape-connection*`/`*gud-*`/IO)
+- `dired` (`e2wm:dp-dired`): Two-pane file manager + shell — `left` (50% Dired) | `right` (50% Dired, works with `dired-dwim-target`) / `shell` (28% `vterm`/`vtermrs`/`eshell`)
 - `two` (`e2wm:dp-two`): `left` (50%) | `right` (50%) + toggleable `sub` bottom pane (`e2wm-swap-two` to swap)
 - `doc` (`e2wm:dp-doc`): `main` (62%) | `sub` (38%)
 - `magit` (`e2wm:dp-magit`): `status` (45%) | `detail` (55%, `magit-diff`/`log`/`revision`/`stash`)

@@ -488,11 +488,11 @@ When REVERSE is non-nil, cycle to the previous live slot."
 
 ;;; `ne2wm' Ring Rotation & Focus-Sub + `e2wm-sww' Slot View Switcher
 
-(defvar e2wm--last-main-slot nil
-  "Last non-`sub' slot focused before jumping to `sub'.")
+(defvar e2wm--last-main-slots (make-hash-table :test 'equal)
+  "Map `wlf-ng-wm' ID to the last non-`sub' slot focused before jumping to `sub'.")
 
-(defvar e2wm--slot-active-view (make-hash-table :test 'eq)
-  "Map slot symbol to its currently active view symbol.")
+(defvar e2wm--slot-active-view (make-hash-table :test 'equal)
+  "Map `(WM-ID . SLOT)' to its currently active view symbol.")
 
 (defun e2wm--open-problems-buffer ()
   "Return Flymake diagnostics buffer or `*Flymake diagnostics*'."
@@ -546,7 +546,7 @@ When REVERSE is non-nil, cycle to the previous live slot."
     (unless fn
       (user-error "e2wm: unknown view `%s' for slot `%s'" view-name slot))
     (let ((buf (funcall fn)))
-      (puthash slot view-name e2wm--slot-active-view)
+      (puthash (cons (wlf-ng-wm-id wm) slot) view-name e2wm--slot-active-view)
       (wlf-ng-set-buffer wm slot buf)
       buf)))
 
@@ -563,7 +563,7 @@ When REVERSE is non-nil, cycle to the previous live slot."
          (views (mapcar #'car (alist-get target e2wm-slot-views))))
     (unless views
       (user-error "e2wm: no switchable views configured for this layout"))
-    (let* ((cur-view (gethash target e2wm--slot-active-view))
+    (let* ((cur-view (gethash (cons (wlf-ng-wm-id wm) target) e2wm--slot-active-view))
            (idx (or (cl-position cur-view views) -1))
            (next-view (nth (mod (1+ idx) (length views)) views)))
       (e2wm-slot-switch-view target next-view)
@@ -603,12 +603,13 @@ When REVERSE is non-nil, push to the previous slot."
     (unless (wlf-ng-slot-defined-p wm 'sub)
       (user-error "e2wm: current layout has no `sub' slot"))
     (if (eq cur 'sub)
-        (let ((back (or (and e2wm--last-main-slot
-                             (wlf-ng-slot-live-p wm e2wm--last-main-slot)
-                             e2wm--last-main-slot)
-                        (car (remq 'sub (e2wm--live-slots wm))))))
+        (let* ((last-slot (gethash (wlf-ng-wm-id wm) e2wm--last-main-slots))
+               (back (or (and last-slot
+                              (wlf-ng-slot-live-p wm last-slot)
+                              last-slot)
+                         (car (remq 'sub (e2wm--live-slots wm))))))
           (when back (wlf-ng-select wm back)))
-      (setq e2wm--last-main-slot cur)
+      (puthash (wlf-ng-wm-id wm) cur e2wm--last-main-slots)
       (wlf-ng-select wm 'sub))))
 
 ;;; Built-in Modern Perspectives

@@ -32,9 +32,6 @@
 
 ;;; 1. Auto-follow `tree' slot directory (`purpose-x-code1' inspired)
 
-(defvar e2wm-ext--last-tree-dir nil
-  "Last directory synced into the `tree' slot by `e2wm-follow-tree-mode'.")
-
 (defun e2wm-ext--sync-tree-for-window (&optional frame)
   "Update `tree' slot directory when `main' displays a file in another directory."
   (when-let* ((wm (wlf-ng-current-wm frame))
@@ -43,14 +40,13 @@
               (main-buf (wlf-ng-get-buffer wm 'main))
               ((buffer-live-p main-buf))
               (file (buffer-file-name main-buf)))
-    (let ((dir (file-name-directory file))
-          (tree-buf (wlf-ng-get-buffer wm 'tree)))
-      (when (and dir
-                 (not (equal dir e2wm-ext--last-tree-dir))
-                 (buffer-live-p tree-buf)
-                 (with-current-buffer tree-buf
-                   (derived-mode-p 'dired-mode)))
-        (setq e2wm-ext--last-tree-dir dir)
+    (let* ((dir (expand-file-name (file-name-directory file)))
+           (tree-buf (wlf-ng-get-buffer wm 'tree))
+           (tree-dir (and (buffer-live-p tree-buf)
+                          (with-current-buffer tree-buf
+                            (when (derived-mode-p 'dired-mode)
+                              (expand-file-name default-directory))))))
+      (when (and tree-dir (not (equal dir tree-dir)))
         (let ((default-directory dir))
           (wlf-ng-set-buffer wm 'tree (funcall e2wm-code-tree-function)))))))
 
@@ -62,16 +58,17 @@
   :group 'e2wm
   (if e2wm-follow-tree-mode
       (add-hook 'window-buffer-change-functions #'e2wm-ext--sync-tree-for-window)
-    (remove-hook 'window-buffer-change-functions #'e2wm-ext--sync-tree-for-window)
-    (setq e2wm-ext--last-tree-dir nil)))
+    (remove-hook 'window-buffer-change-functions #'e2wm-ext--sync-tree-for-window)))
 
 ;;; 2. Slot `header-line' View Tab Strip (`e2wm-sww' modernized)
 
 (defun e2wm-ext--slot-header-tabs ()
   "Format a compact view-tab strip for the current window's slot, or nil."
-  (when-let* ((slot (window-parameter (selected-window) 'wlf-ng-slot))
+  (when-let* ((wm (wlf-ng-current-wm))
+              (slot (window-parameter (selected-window) 'wlf-ng-slot))
               (views (alist-get slot e2wm-slot-views)))
-    (let ((active (or (gethash slot e2wm--slot-active-view) (caar views))))
+    (let ((active (or (gethash (cons (wlf-ng-wm-id wm) slot) e2wm--slot-active-view)
+                      (caar views))))
       (concat
        " "
        (mapconcat

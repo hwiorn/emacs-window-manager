@@ -60,10 +60,19 @@
   :type 'regexp
   :group 'e2wm)
 
+(defcustom e2wm-sub-modes
+  '(help-mode compilation-mode grep-mode occur-mode
+              flymake-diagnostics-buffer-mode
+              eshell-mode vterm-mode vtermrs-mode eat-mode)
+  "Major modes routed to the `sub' slot in addition to `e2wm-sub-buffer-regexp'."
+  :type '(repeat symbol)
+  :group 'e2wm)
+
 (defcustom e2wm-protected-buffer-regexp
   (rx bos "*" (or "Ediff" "Org Agenda*" "Password-Store"
                   "Group" "Server" "Gnus " "Summary " "Article "
                   "EMMS" "Emms"
+                  "LV*" "edebug" "Embark Actions*" "Which-Key*" "transient*"
                   "gud-" "locals of " "stack frames of " "breakpoints of "
                   "input/output of " "disassembly of " "registers of "
                   "threads of " "memory of " "dape-"))
@@ -135,8 +144,9 @@ ON-ACTIVATE receives the `wlf-ng-wm' instance."
           rest)))
 
 (defun e2wm--make-sub-display-rule ()
-  "Build the default `sub' slot rule while excluding protected layout buffers."
-  (let* ((base (wlf-ng-make-display-rule e2wm-sub-buffer-regexp 'sub))
+  "Build default `sub' slot rule (regexp + major-mode), skipping protected buffers."
+  (let* ((matcher (list :regexp e2wm-sub-buffer-regexp :modes e2wm-sub-modes))
+         (base (wlf-ng-make-display-rule matcher 'sub))
          (base-cond (car base)))
     (cons (lambda (buf action)
             (let ((name (if (bufferp buf) (buffer-name buf) buf)))
@@ -475,6 +485,131 @@ When REVERSE is non-nil, cycle to the previous live slot."
           (bb (wlf-ng-get-buffer wm slot-b)))
       (wlf-ng-set-buffer wm slot-a bb)
       (wlf-ng-set-buffer wm slot-b ba))))
+
+;;; `ne2wm' Ring Rotation & Focus-Sub + `e2wm-sww' Slot View Switcher
+
+(defvar e2wm--last-main-slot nil
+  "Last non-`sub' slot focused before jumping to `sub'.")
+
+(defvar e2wm--slot-active-view (make-hash-table :test 'eq)
+  "Map slot symbol to its currently active view symbol.")
+
+(defun e2wm--open-problems-buffer ()
+  "Return Flymake diagnostics buffer or `*Flymake diagnostics*'."
+  (or (cl-find-if (lambda (b)
+                    (string-prefix-p "*Flymake" (buffer-name b)))
+                  (buffer-list))
+      (get-buffer-create "*Flymake diagnostics*")))
+
+(defun e2wm--open-compile-buffer ()
+  "Return `*compilation*' buffer."
+  (get-buffer-create "*compilation*"))
+
+(defun e2wm--open-help-buffer ()
+  "Return `*Help*' buffer."
+  (get-buffer-create "*Help*"))
+
+(defun e2wm--open-messages-buffer ()
+  "Return `*Messages*' buffer."
+  (get-buffer-create "*Messages*"))
+
+(defcustom e2wm-slot-views
+  '((tree . ((explorer . e2wm--open-tree-buffer)
+             (outline  . e2wm--open-outline-buffer)
+             (buffers  . list-buffers-noselect)))
+    (sub  . ((terminal . e2wm--open-sub-buffer)
+             (problems . e2wm--open-problems-buffer)
+             (compile  . e2wm--open-compile-buffer)
+             (help     . e2wm--open-help-buffer)
+             (messages . e2wm--open-messages-buffer))))
+  "Alist mapping slot symbol to `(VIEW-NAME . BUFFER-FN)' views (`e2wm-sww' style)."
+  :type '(alist :key-type symbol :value-type (alist :key-type symbol :value-type function))
+  :group 'e2wm)
+
+;;;###autoload
+(defun e2wm-slot-switch-view (slot view-name)
+  "Switch SLOT to registered VIEW-NAME from `e2wm-slot-views'."
+  (interactive
+   (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+          (cur (window-parameter (selected-window) 'wlf-ng-slot))
+          (candidates (cl-remove-if-not (lambda (s) (alist-get s e2wm-slot-views))
+                                        (wlf-ng-slot-names wm)))
+          (target (if (and cur (memq cur candidates))
+                      cur
+                    (intern (completing-read "Slot: " candidates nil t))))
+          (views (mapcar #'car (alist-get target e2wm-slot-views)))
+          (view (intern (completing-read (format "View for `%s': " target) views nil t))))
+     (list target view)))
+  (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+         (views (alist-get slot e2wm-slot-views))
+         (fn (alist-get view-name views)))
+    (unless fn
+      (user-error "e2wm: unknown view `%s' for slot `%s'" view-name slot))
+    (let ((buf (funcall fn)))
+      (puthash slot view-name e2wm--slot-active-view)
+      (wlf-ng-set-buffer wm slot buf)
+      buf)))
+
+;;;###autoload
+(defun e2wm-slot-next-view (&optional slot)
+  "Cycle to the next registered view for SLOT (default current slot or `sub')."
+  (interactive)
+  (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+         (cur (window-parameter (selected-window) 'wlf-ng-slot))
+         (target (or slot
+                     (and (alist-get cur e2wm-slot-views) cur)
+                     (cl-find-if (lambda (s) (alist-get s e2wm-slot-views))
+                                 (wlf-ng-slot-names wm))))
+         (views (mapcar #'car (alist-get target e2wm-slot-views))))
+    (unless views
+      (user-error "e2wm: no switchable views configured for this layout"))
+    (let* ((cur-view (gethash target e2wm--slot-active-view))
+           (idx (or (cl-position cur-view views) -1))
+           (next-view (nth (mod (1+ idx) (length views)) views)))
+      (e2wm-slot-switch-view target next-view)
+      (message "e2wm: slot `%s' -> %s" target next-view)
+      next-view)))
+
+;;;###autoload
+(defun e2wm-ring-rotate (&optional reverse)
+  "Rotate buffers across all live slots while keeping focus in the current slot.
+When REVERSE is non-nil, rotate in the opposite direction (`ne2wm' style)."
+  (interactive "P")
+  (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+         (live (e2wm--live-slots wm)))
+    (when (> (length live) 1)
+      (let* ((bufs (mapcar (lambda (s) (wlf-ng-get-buffer wm s)) live))
+             (rotated (if reverse
+                          (append (cdr bufs) (list (car bufs)))
+                        (cons (car (last bufs)) (butlast bufs)))))
+        (cl-loop for slot in live
+                 for buf in rotated
+                 do (wlf-ng-set-buffer wm slot buf))))))
+
+;;;###autoload
+(defun e2wm-ring-push (&optional reverse)
+  "Push the current slot's buffer to the next slot and follow it (`ne2wm' style).
+When REVERSE is non-nil, push to the previous slot."
+  (interactive "P")
+  (e2wm-ring-rotate reverse)
+  (e2wm-next-slot reverse))
+
+;;;###autoload
+(defun e2wm-toggle-focus-sub ()
+  "Toggle focus between the `sub' slot and the previously focused main slot."
+  (interactive)
+  (let* ((wm (or (wlf-ng-current-wm) (user-error "e2wm: no active layout")))
+         (cur (window-parameter (selected-window) 'wlf-ng-slot)))
+    (unless (wlf-ng-slot-defined-p wm 'sub)
+      (user-error "e2wm: current layout has no `sub' slot"))
+    (if (eq cur 'sub)
+        (let ((back (or (and e2wm--last-main-slot
+                             (wlf-ng-slot-live-p wm e2wm--last-main-slot)
+                             e2wm--last-main-slot)
+                        (car (remq 'sub (e2wm--live-slots wm))))))
+          (when back (wlf-ng-select wm back)))
+      (setq e2wm--last-main-slot cur)
+      (wlf-ng-select wm 'sub))))
 
 ;;; Built-in Modern Perspectives
 

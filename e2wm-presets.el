@@ -244,5 +244,76 @@ to `:default-hide'."
   (interactive)
   (e2wm-activate-perspective 'array))
 
+;;; `ne2wm' (`three', `one') & `emacs-agentic-code' (`agent') Presets
+
+(defcustom e2wm-agent-buffer-regexp
+  (rx bos "*" (or "gptel" "claude" "aider" "codex" "agent" "vterm" "vtermrs"))
+  "Regexp of AI agent buffers routed to the `agent' slot in `agent' perspective."
+  :type 'regexp
+  :group 'e2wm)
+
+(defcustom e2wm-agent-prompt-buffer-regexp
+  (rx bos "*agentic-prompt")
+  "Regexp of prompt composition buffers routed to `prompt' in `agent' perspective."
+  :type 'regexp
+  :group 'e2wm)
+
+(defun e2wm-presets--open-agent-buffer ()
+  "Return an active AI chat/agent buffer (`gptel'/terminal) or `*agent*'."
+  (or (cl-find-if (lambda (b)
+                    (string-match-p e2wm-agent-buffer-regexp (buffer-name b)))
+                  (buffer-list))
+      (get-buffer-create "*agent*")))
+
+(e2wm-define-perspective 'three
+  :title "Three-Column (Wide)"
+  :recipe '(- (:upper-size-ratio 0.78)
+              (| (:left-size-ratio 0.33)
+                 left
+                 (| (:left-size-ratio 0.5) center right))
+              sub)
+  :slots (list (list :name 'left   :buffer #'other-buffer)
+               (list :name 'center :buffer #'current-buffer)
+               (list :name 'right  :buffer "*scratch*")
+               (list :name 'sub    :buffer #'e2wm--open-sub-buffer :default-hide t)))
+
+(e2wm-define-perspective 'one
+  :title "One (Focus + Sub)"
+  :recipe '(- (:upper-size-ratio 0.75) main sub)
+  :slots (list (list :name 'main :buffer #'current-buffer)
+               (list :name 'sub  :buffer #'e2wm--open-sub-buffer :default-hide t)))
+
+(e2wm-define-perspective 'agent
+  :title "Agentic Coding (3-Col AI)"
+  :recipe '(- (:upper-size-ratio 0.78)
+              (| (:left-size-ratio 0.25)
+                 ref
+                 (| (:left-size-ratio 0.56) main agent))
+              prompt)
+  :slots (list (list :name 'ref    :buffer #'other-buffer)
+               (list :name 'main   :buffer #'current-buffer)
+               (list :name 'agent  :buffer #'e2wm-presets--open-agent-buffer)
+               (list :name 'prompt :buffer "*agentic-prompt*" :default-hide t))
+  :display-rules (list (wlf-ng-make-display-rule e2wm-agent-prompt-buffer-regexp 'prompt)
+                       (wlf-ng-make-display-rule e2wm-agent-buffer-regexp 'agent)))
+
+;;;###autoload
+(defun e2wm:dp-three ()
+  "Switch to the `three' (Wide 3-Column) perspective."
+  (interactive)
+  (e2wm-activate-perspective 'three))
+
+;;;###autoload
+(defun e2wm:dp-one ()
+  "Switch to the `one' (Focused Single + Sub) perspective."
+  (interactive)
+  (e2wm-activate-perspective 'one))
+
+;;;###autoload
+(defun e2wm:dp-agent ()
+  "Switch to the `agent' (3-Column AI Coding) perspective."
+  (interactive)
+  (e2wm-activate-perspective 'agent))
+
 (provide 'e2wm-presets)
 ;;; e2wm-presets.el ends here

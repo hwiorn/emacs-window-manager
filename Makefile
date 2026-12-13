@@ -1,32 +1,19 @@
 EMACS ?= emacs
-CASK ?= cask
-ECUKES ?= $(shell find .cask/*/elpa/ecukes-*/bin/ecukes | tail -1)
-ECUKES_OPTS ?= --tags ~@known --no-win
+WLF_NG_DIR ?= ../2026_12_개인_wlf-ng
 
-test: unit-tests ecukes-features
+.PHONY: test compile check clean
 
-unit-tests: elpa
-	${CASK} exec ${EMACS} -Q -batch -L . -l test-e2wm-pst-class.el \
-		-f ert-run-tests-batch-and-exit
+compile:
+	$(EMACS) -Q --batch -L . -L "$(WLF_NG_DIR)" \
+	  --eval '(setq byte-compile-error-on-warn t)' \
+	  -f batch-byte-compile e2wm.el e2wm-vcs.el e2wm-config.el
+	rm -f e2wm.elc e2wm-vcs.elc e2wm-config.elc
 
-ecukes-features: elpa
-	${CASK} exec ${ECUKES} ${ECUKES_OPTS} features
+test:
+	$(EMACS) -Q --batch -L . -L "$(WLF_NG_DIR)" \
+	  -l test/e2wm-test.el -f ert-run-tests-batch-and-exit
 
-elpa:
-	mkdir -p elpa
-	${CASK} install 2> elpa/install.log
+check: compile test
 
-clean-elpa:
-	rm -rf elpa
-
-clean-elc:
-	rm -f *.elc
-
-clean: clean-elpa clean-elc
-
-print-deps:
-	${EMACS} --version
-	@echo CASK=${CASK}
-	@echo ECUKES=${ECUKES}
-
-travis-ci: print-deps test
+clean:
+	rm -f *.elc test/*.elc

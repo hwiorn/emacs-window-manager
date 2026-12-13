@@ -173,17 +173,38 @@ so multiple tabs/frames can run different perspectives simultaneously."
         default-directory)
     default-directory))
 
+(defcustom e2wm-code-tree-function #'e2wm--open-tree-buffer
+  "Function returning a buffer for the `tree' slot in `code' perspective."
+  :type 'function
+  :group 'e2wm)
+
+(defcustom e2wm-code-sub-function #'e2wm--open-sub-buffer
+  "Function returning a buffer for the `sub' slot in `code' perspective."
+  :type 'function
+  :group 'e2wm)
+
+(defcustom e2wm-code-outline-function #'e2wm--open-outline-buffer
+  "Function returning a buffer for the `outline' slot in `code' perspective."
+  :type 'function
+  :group 'e2wm)
+
 (defun e2wm--open-tree-buffer ()
   "Return a directory/tree buffer for the `tree' slot."
   (dired-noselect (e2wm--project-root-dir)))
 
 (defun e2wm--open-sub-buffer ()
-  "Return a terminal or scratch buffer for the `sub' slot."
+  "Return an existing terminal/compilation buffer or `*scratch*' for `sub'."
   (or (cl-find-if (lambda (b)
-                    (string-match-p (rx bos "*" (or "vterm" "eat" "eshell"))
-                                    (buffer-name b)))
+                    (string-match-p
+                     (rx bos "*" (or "vterm" "vtermrs" "eat" "eshell" "compilation"))
+                     (buffer-name b)))
                   (buffer-list))
       (get-buffer-create "*scratch*")))
+
+(defun e2wm--open-outline-buffer ()
+  "Return an outline/imenu buffer for the `outline' slot."
+  (or (get-buffer "*Ilist*")
+      (get-buffer-create "*e2wm-outline*")))
 
 ;;; Perspective Activation & Interactive Commands
 
@@ -236,6 +257,16 @@ Disables `e2wm-mode' once no managed tabs remain."
     (e2wm-mode -1)))
 
 ;;;###autoload
+(defun e2wm-stop-all ()
+  "Stop `e2wm' management across all tabs and frames and disable `e2wm-mode'."
+  (interactive)
+  (dolist (fr (frame-list))
+    (wlf-ng-detach-current fr))
+  (clrhash e2wm--wm-perspectives)
+  (wlf-ng-gc-dead-wms)
+  (e2wm-mode -1))
+
+;;;###autoload
 (defun e2wm-switch-perspective ()
   "Interactively switch to a registered `e2wm' perspective."
   (interactive)
@@ -246,18 +277,36 @@ Disables `e2wm-mode' once no managed tabs remain."
   "Toggle visibility of SLOT in the active `wlf-ng-wm'."
   (interactive
    (let* ((wm (wlf-ng-current-wm))
-          (names (when wm (hash-table-keys (wlf-ng-wm-slots wm)))))
+          (names (when wm (wlf-ng-slot-names wm))))
      (unless wm (user-error "e2wm: no active layout"))
      (list (intern (completing-read "Toggle slot: " names nil t)))))
   (when-let* ((wm (wlf-ng-current-wm)))
     (wlf-ng-toggle wm slot)))
 
 ;;;###autoload
+(defun e2wm-toggle-tree ()
+  "Toggle the `tree' slot in the active `e2wm' layout."
+  (interactive)
+  (e2wm-toggle-slot 'tree))
+
+;;;###autoload
+(defun e2wm-toggle-sub ()
+  "Toggle the `sub' slot in the active `e2wm' layout."
+  (interactive)
+  (e2wm-toggle-slot 'sub))
+
+;;;###autoload
+(defun e2wm-toggle-outline ()
+  "Toggle the `outline' slot in the active `e2wm' layout."
+  (interactive)
+  (e2wm-toggle-slot 'outline))
+
+;;;###autoload
 (defun e2wm-select-slot (slot)
   "Focus SLOT in the active `wlf-ng-wm'."
   (interactive
    (let* ((wm (wlf-ng-current-wm))
-          (names (when wm (hash-table-keys (wlf-ng-wm-slots wm)))))
+          (names (when wm (wlf-ng-slot-names wm))))
      (unless wm (user-error "e2wm: no active layout"))
      (list (intern (completing-read "Select slot: " names nil t)))))
   (when-let* ((wm (wlf-ng-current-wm)))
@@ -298,11 +347,13 @@ Disables `e2wm-mode' once no managed tabs remain."
   :recipe '(| (:left-size-ratio 0.22)
               tree
               (- (:upper-size-ratio 0.72)
-                 main
+                 (| (:right-size-ratio 0.24) main outline)
                  sub))
-  :slots (list (list :name 'tree :buffer #'e2wm--open-tree-buffer)
-               (list :name 'main :buffer #'current-buffer)
-               (list :name 'sub  :buffer #'e2wm--open-sub-buffer)))
+  :slots (list (list :name 'tree    :buffer (lambda () (funcall e2wm-code-tree-function)))
+               (list :name 'main    :buffer #'current-buffer)
+               (list :name 'outline :buffer (lambda () (funcall e2wm-code-outline-function))
+                     :default-hide t)
+               (list :name 'sub     :buffer (lambda () (funcall e2wm-code-sub-function)))))
 
 (e2wm-define-perspective 'two
   :title "Two-Column"

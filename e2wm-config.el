@@ -27,9 +27,13 @@
     (define-key map (kbd "m") #'e2wm-toggle-maximize)
     (define-key map (kbd "r") #'e2wm-reset-layout)
     (define-key map (kbd "s") #'e2wm-toggle-slot)
+    (define-key map (kbd "1") #'e2wm-toggle-tree)
+    (define-key map (kbd "2") #'e2wm-toggle-sub)
+    (define-key map (kbd "3") #'e2wm-toggle-outline)
     (define-key map (kbd "o") #'e2wm-select-slot)
     (define-key map (kbd "x") #'e2wm-swap-two)
     (define-key map (kbd "q") #'e2wm-stop-management)
+    (define-key map (kbd "Q") #'e2wm-stop-all)
     map)
   "Default prefix keymap for `e2wm' commands.")
 

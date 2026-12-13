@@ -52,7 +52,7 @@
                    (derived-mode-p 'dired-mode)))
         (setq e2wm-ext--last-tree-dir dir)
         (let ((default-directory dir))
-          (wlf-ng-set-buffer wm 'tree (dired-noselect dir)))))))
+          (wlf-ng-set-buffer wm 'tree (funcall e2wm-code-tree-function)))))))
 
 ;;;###autoload
 (define-minor-mode e2wm-follow-tree-mode

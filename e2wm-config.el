@@ -16,6 +16,7 @@
 
 (require 'e2wm)
 (require 'e2wm-vcs)
+(require 'e2wm-presets)
 
 (defvar e2wm-prefix-map
   (let ((map (make-sparse-keymap)))
@@ -23,7 +24,9 @@
     (define-key map (kbd "c") #'e2wm:dp-code)
     (define-key map (kbd "t") #'e2wm:dp-two)
     (define-key map (kbd "d") #'e2wm:dp-doc)
+    (define-key map (kbd "D") #'e2wm:dp-debug)
     (define-key map (kbd "g") #'e2wm:dp-magit)
+    (define-key map (kbd "R") #'e2wm:dp-review)
     (define-key map (kbd "m") #'e2wm-toggle-maximize)
     (define-key map (kbd "r") #'e2wm-reset-layout)
     (define-key map (kbd "s") #'e2wm-toggle-slot)

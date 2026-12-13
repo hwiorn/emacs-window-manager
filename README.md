@@ -12,12 +12,14 @@ Lightweight, modernized fork of [`kiwanami/emacs-window-manager`](https://github
 | Magit v2, Monky (Hg), dsvn (SVN) | Modern Magit v3/v4 (`e2wm-vcs.el`) with `vc-dir` fallback |
 | Ecukes / Cask / Travis CI | Built-in ERT (`make check`) + strict `byte-compile-error-on-warn` |
 
-## Perspectives
+## Perspectives (Presets)
 
-- `code` (`e2wm:dp-code`): `tree` (left 22%) | `main` (upper 72%) / `sub` (lower 28%)
+- `code` (`e2wm:dp-code`): VS Code-style IDE — `tree` (left 22%, `dired-sidebar`/`dired`) | `main` (upper 72%) | `outline` (right 24%, `imenu-list`, default hidden) / `sub` (lower 28%, terminal/Flymake/compilation/Help)
+- `debug` (`e2wm:dp-debug`): LLDB / GDB / Dape debugger — `main` (65%) | `inspect` (35%, `*dape-info*`/`*locals of*`/`*stack frames of*`/`*registers of*`/`*disassembly of*`) / `repl` (30%, `*dape-repl*`/`*gud-*`/IO)
 - `two` (`e2wm:dp-two`): `left` (50%) | `right` (50%) + toggleable `sub` bottom pane (`e2wm-swap-two` to swap)
 - `doc` (`e2wm:dp-doc`): `main` (62%) | `sub` (38%)
-- `magit` (`e2wm:dp-magit`): `status` (45%) | `detail` (55%)
+- `magit` (`e2wm:dp-magit`): `status` (45%) | `detail` (55%, `magit-diff`/`log`/`revision`/`stash`)
+- `review` (`e2wm:dp-review`): `main` (55%) | `diff` (upper 60%) / `notes` (lower 40%)
 
 ## Usage (Elpaca)
 

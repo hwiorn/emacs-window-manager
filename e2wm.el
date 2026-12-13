@@ -53,8 +53,20 @@
 (defcustom e2wm-sub-buffer-regexp
   (rx bos "*" (or "Help*" "Warnings*" "Compile-Log*" "Backtrace*"
                   "compilation*" "grep*" "Occur*" "xref*"
-                  "Flymake" "eldoc*" "vterm*" "eat*" "eshell*"))
+                  "Flymake" "eldoc*" "vterm*" "vtermrs*" "eat*" "eshell*"))
   "Regexp of secondary/ephemeral buffers routed to the `sub' slot."
+  :type 'regexp
+  :group 'e2wm)
+
+(defcustom e2wm-protected-buffer-regexp
+  (rx bos "*" (or "Ediff" "Org Agenda*" "Password-Store"
+                  "Group" "Server" "Gnus " "Summary " "Article "
+                  "EMMS" "Emms"
+                  "gud-" "locals of " "stack frames of " "breakpoints of "
+                  "input/output of " "disassembly of " "registers of "
+                  "threads of " "memory of " "dape-"))
+  "Regexp of buffers that own their own window layout (GDB/LLDB/Dape/Ediff/Apps).
+The generic `sub' slot rule never hijacks buffers matching this regexp."
   :type 'regexp
   :group 'e2wm)
 
@@ -120,6 +132,17 @@ ON-ACTIVATE receives the `wlf-ng-wm' instance."
                   (t nil))))
           rest)))
 
+(defun e2wm--make-sub-display-rule ()
+  "Build the default `sub' slot rule while excluding protected layout buffers."
+  (let* ((base (wlf-ng-make-display-rule e2wm-sub-buffer-regexp 'sub))
+         (base-cond (car base)))
+    (cons (lambda (buf action)
+            (let ((name (if (bufferp buf) (buffer-name buf) buf)))
+              (and (not (and (stringp name)
+                             (string-match-p e2wm-protected-buffer-regexp name)))
+                   (funcall base-cond buf action))))
+          (cdr base))))
+
 (defun e2wm--make-display-rules ()
   "Return `display-buffer-alist' entries managed by `e2wm-mode'.
 Includes perspective-guarded `:display-rules' for all registered perspectives
@@ -130,7 +153,7 @@ so multiple tabs/frames can run different perspectives simultaneously."
                  (push (e2wm--guard-rule-for-perspective pst-name rule) rules)))
              e2wm--perspectives)
     (append (nreverse rules)
-            (list (wlf-ng-make-display-rule e2wm-sub-buffer-regexp 'sub)))))
+            (list (e2wm--make-sub-display-rule)))))
 
 (defun e2wm--install-display-rules ()
   "Install `e2wm' slot routing rules at the front of `display-buffer-alist'."
@@ -188,9 +211,16 @@ so multiple tabs/frames can run different perspectives simultaneously."
   :type 'function
   :group 'e2wm)
 
+(declare-function dired-sidebar-get-or-create-buffer "dired-sidebar")
+
 (defun e2wm--open-tree-buffer ()
-  "Return a directory/tree buffer for the `tree' slot."
-  (dired-noselect (e2wm--project-root-dir)))
+  "Return a VS Code-style explorer buffer (`dired-sidebar' or `dired') for `tree'."
+  (let ((dir (e2wm--project-root-dir)))
+    (if (and (require 'dired-sidebar nil t)
+             (fboundp 'dired-sidebar-get-or-create-buffer))
+        (or (ignore-errors (dired-sidebar-get-or-create-buffer dir))
+            (dired-noselect dir))
+      (dired-noselect dir))))
 
 (defun e2wm--open-sub-buffer ()
   "Return an existing terminal/compilation buffer or `*scratch*' for `sub'."

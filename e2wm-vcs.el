@@ -18,6 +18,7 @@
 
 (require 'e2wm)
 
+(defvar magit-display-buffer-function)
 (declare-function magit-status-setup-buffer "magit-status")
 (declare-function magit-toplevel "magit-git")
 
@@ -31,7 +32,8 @@
     (wlf-ng-select wm 'status)
     (cond
      (git-root
-      (let ((display-buffer-overriding-action
+      (let ((magit-display-buffer-function #'display-buffer)
+            (display-buffer-overriding-action
              '((wlf-ng-display-buffer-in-slot) (wlf-ng-slot . status))))
         (magit-status-setup-buffer git-root)))
      ((and (fboundp 'vc-responsible-backend)

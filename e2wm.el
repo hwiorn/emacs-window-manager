@@ -53,7 +53,9 @@
 (defcustom e2wm-sub-buffer-regexp
   (rx bos "*" (or "Help*" "Warnings*" "Compile-Log*" "Backtrace*"
                   "compilation*" "grep*" "Occur*" "xref*"
-                  "Flymake" "eldoc*" "vterm*" "vtermrs*" "eat*" "eshell*"))
+                  "Flymake" "eldoc*" "vterm*" "vtermrs*" "eat*" "eshell*"
+                  "vtermrs-sessions*" "vtermrs-detached-list*"
+                  "vtermrs-detached:"))
   "Regexp of secondary/ephemeral buffers routed to the `sub' slot."
   :type 'regexp
   :group 'e2wm)

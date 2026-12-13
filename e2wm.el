@@ -258,13 +258,18 @@ when `e2wm-allow-remote-io' is nil."
 
 (declare-function dired-sidebar-get-or-create-buffer "dired-sidebar")
 
+(defun e2wm--safe-local-dir (dir)
+  "Return DIR if it is an existing local directory (or allowed remote), else `~'."
+  (if (and (stringp dir)
+           (or e2wm-allow-remote-io (not (file-remote-p dir)))
+           (file-directory-p dir))
+      dir
+    (expand-file-name "~")))
+
 (defun e2wm--open-tree-buffer ()
   "Return a VS Code-style explorer buffer (`dired-sidebar' or `dired') for `tree'.
-Skips blocking remote TRAMP directory listings unless `e2wm-allow-remote-io'."
-  (let* ((raw (e2wm--project-root-dir))
-         (dir (if (and (not e2wm-allow-remote-io) (file-remote-p raw))
-                  (expand-file-name "~")
-                raw)))
+Skips blocking remote TRAMP or deleted directories."
+  (let ((dir (e2wm--safe-local-dir (e2wm--project-root-dir))))
     (if (and (require 'dired-sidebar nil t)
              (fboundp 'dired-sidebar-get-or-create-buffer))
         (or (ignore-errors (dired-sidebar-get-or-create-buffer dir))
@@ -339,6 +344,21 @@ expensive symbol parsing to an idle timer in interactive sessions."
   (interactive)
   (e2wm-activate-perspective (or perspective e2wm-default-perspective)))
 
+(defvar e2wm--last-main-slots)
+(defvar e2wm--slot-active-view)
+
+(defun e2wm--prune-wm-state (wm-id)
+  "Remove per-WM state entries for WM-ID from internal tables."
+  (remhash wm-id e2wm--wm-perspectives)
+  (remhash wm-id e2wm--last-main-slots)
+  (let (stale-keys)
+    (maphash (lambda (k _v)
+               (when (and (consp k) (equal (car k) wm-id))
+                 (push k stale-keys)))
+             e2wm--slot-active-view)
+    (dolist (k stale-keys)
+      (remhash k e2wm--slot-active-view))))
+
 ;;;###autoload
 (defun e2wm-stop-management ()
   "Stop `e2wm' management for the current tab/frame without clobbering other tabs.
@@ -349,10 +369,10 @@ Disables `e2wm-mode' once no managed tabs remain."
               (deact (e2wm-perspective-on-deactivate prev)))
     (funcall deact))
   (when-let* ((wm (wlf-ng-detach-current)))
-    (remhash (wlf-ng-wm-id wm) e2wm--wm-perspectives))
+    (e2wm--prune-wm-state (wlf-ng-wm-id wm)))
   ;; Prune any perspective entries whose tabs/frames were closed directly.
   (dolist (dead-id (wlf-ng-gc-dead-wms))
-    (remhash dead-id e2wm--wm-perspectives))
+    (e2wm--prune-wm-state dead-id))
   (when (= (hash-table-count e2wm--wm-perspectives) 0)
     (e2wm-mode -1)))
 
@@ -363,6 +383,8 @@ Disables `e2wm-mode' once no managed tabs remain."
   (dolist (fr (frame-list))
     (wlf-ng-detach-current fr))
   (clrhash e2wm--wm-perspectives)
+  (clrhash e2wm--last-main-slots)
+  (clrhash e2wm--slot-active-view)
   (wlf-ng-gc-dead-wms)
   (e2wm-mode -1))
 

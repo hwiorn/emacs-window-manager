@@ -125,6 +125,13 @@
               (setq e2wm-ext--saved-header-line header-line-format)
               (setq-local header-line-format '(:eval (e2wm-ext--slot-header-tabs))))))))))
 
+(defun e2wm-ext--restore-slot-headers ()
+  "Restore saved `header-line-format' modified by `e2wm-slot-header-mode'."
+  (dolist (buf (buffer-list))
+    (with-current-buffer buf
+      (when (equal header-line-format '(:eval (e2wm-ext--slot-header-tabs)))
+        (setq-local header-line-format e2wm-ext--saved-header-line)))))
+
 ;;;###autoload
 (define-minor-mode e2wm-slot-header-mode
   "Display compact view-switcher tabs in `header-line' for switchable slots."
@@ -135,7 +142,8 @@
       (progn
         (add-hook 'window-buffer-change-functions #'e2wm-ext--refresh-slot-headers)
         (e2wm-ext--refresh-slot-headers))
-    (remove-hook 'window-buffer-change-functions #'e2wm-ext--refresh-slot-headers)))
+    (remove-hook 'window-buffer-change-functions #'e2wm-ext--refresh-slot-headers)
+    (e2wm-ext--restore-slot-headers)))
 
 ;;; 3. Smart Perspective Selection (`.dir-locals.el' & major-mode)
 
